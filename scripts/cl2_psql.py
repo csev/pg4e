@@ -186,13 +186,27 @@ first = True
 for db in expired:
     if ( first ) : actions.append('Scanned '+str(scanned)+ ' Keep '+str(keep)+' expire '+str(len(expired)))
     first = False
-    sql = 'DROP DATABASE '+db[0]+';'
-    actions.append(sql+' '+db[1]+' -- create days='+str(db[2])+' update_days='+str(db[3]))
+    db_name = db[0]
+    note = db[1]+' -- create days='+str(db[2])+' update_days='+str(db[3])
+    # Pre-13 servers have no DROP DATABASE ... WITH (FORCE). Any other
+    # session, including an idle one, blocks the drop.
+    term_sql = "SELECT count(pg_terminate_backend(pid)) FROM pg_stat_activity WHERE datname = %s AND pid <> pg_backend_pid()"
+    drop_sql = 'DROP DATABASE '+db_name+';'
+    actions.append('terminate sessions on '+db_name+' '+note)
+    actions.append(drop_sql+' '+note)
     if not dryrun:
-        print(sql)
-        time.sleep(1)
+        print('terminate', db_name)
         try:
-            stmt = cur.execute(sql)
+            killed = myutils.queryValue(cur, term_sql, (db_name,))
+            actions.append('terminated '+str(killed)+' on '+db_name)
+            print('terminated', killed, 'on', db_name)
+        except Exception as e:
+            actions.append(str(e))
+            print(e)
+        time.sleep(1)
+        print(drop_sql)
+        try:
+            cur.execute(drop_sql)
         except Exception as e:
             actions.append(str(e))
             print(e)
