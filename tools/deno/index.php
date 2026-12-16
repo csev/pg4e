@@ -19,9 +19,9 @@ if ( SettingsForm::handleSettingsPost() ) {
 
 // All the assignments we support
 $assignments = array(
-    '07deno-install.php' => 'Install Deno',
-    '07deno-text.php' => 'A single line of text',
-    '07deno-book.php' => 'Book Data Model',
+    '07deno-install.php' => 'Bank Error in Your Favor (Deploy is no longer available',
+    '07deno-text.php' => 'A single line of text (shared server - no install needed)',
+    '07deno-book.php' => 'Book Data Model (shared server - no install needed)',
     '07deno-text-shared.php' => 'A single line of text (shared server - no install needed)',
     '07deno-book-shared.php' => 'Book Data Model (shared server - no install needed)',
 );

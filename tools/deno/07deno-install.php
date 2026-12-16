@@ -1,199 +1,83 @@
 <?php
 
-use \Tsugi\Util\U;
-use \Tsugi\Util\Net;
-use \Tsugi\Util\Mersenne_Twister;
 use \Tsugi\Core\LTIX;
 use \Tsugi\UI\Output;
-use \Tsugi\Grades\GradeUtil;
-
-require_once "deno_util.php";
-
-// Compute the stuff for the output
-$code = getUnique($LAUNCH);
-$code = dn_maketoken($code, "42");
-
-$config = getCourseSettings();
-
-$oldgrade = $RESULT->grade;
-
-$url = isset($_REQUEST['url']) ? $_REQUEST['url'] : "";
-$url = rtrim(trim($url), '/');
-
-// Wake up the sleeping Deno if it is sleeping
-$command = 'nohup curl https://kv-admin-api.pg4e.com/dump > /tmp/deno-ping 2>&1 &';
-exec($command);
 
 if ( $dueDate->message ) {
     echo('<p style="color:red;">'.$dueDate->message.'</p>'."\n");
 }
+
+$gradetosend = 1.0;
+$debug_log = array();
+$retval = LTIX::gradeSend($gradetosend, false, $debug_log);
 ?>
 <style>
-a, a:link, a:visited, a:hover
-{
-    text-decoration: underline;
+.chest-wrap {
+    float: right;
+    margin: 0 0 1rem 1.5rem;
 }
-
-a[target="_blank"]::after {
-  content: '↗️'; /* Or use a character like '↗' */
-  margin-left: 0.25rem; /* Add spacing */
+.chest-card {
+    width: min(420px, 100%);
+    background: #f4b942;
+    color: #1a1a1a;
+    border: 3px solid #1a1a1a;
+    border-radius: 6px;
+    box-shadow: 6px 6px 0 #1a1a1a;
+    padding: 1.1rem 1.25rem 1.35rem;
+    font-family: Georgia, "Times New Roman", serif;
+    text-align: center;
 }
-
-.spinner {
-    display: inline-block;
-    width: 20px;
-    height: 20px;
-    border: 3px solid #f3f3f3;
-    border-top: 3px solid #3498db;
-    border-radius: 50%;
-    animation: spin 1s linear infinite;
-    margin-right: 10px;
+.chest-banner {
+    letter-spacing: 0.18em;
+    font-size: 0.85rem;
+    font-weight: bold;
+    border-top: 2px solid #1a1a1a;
+    border-bottom: 2px solid #1a1a1a;
+    padding: 0.35rem 0;
+    margin: 0 0 1rem;
 }
-
-@keyframes spin {
-    0% { transform: rotate(0deg); }
-    100% { transform: rotate(360deg); }
+.chest-title {
+    font-size: 1.7rem;
+    line-height: 1.15;
+    font-weight: bold;
+    margin: 0.4rem 0 0.8rem;
+    text-transform: uppercase;
 }
-
-.spinner-container {
-    display: none;
+.chest-collect {
+    font-size: 1.15rem;
+    font-weight: bold;
+    margin: 0;
 }
-
-.loading .spinner-container {
-    display: inline-block;
+.chest-note {
+    margin: 0.35rem 0 0;
+    font-size: 1rem;
 }
-
-.loading .check-button {
-    opacity: 0.6;
-    cursor: not-allowed;
+.score-line {
+    clear: both;
 }
 </style>
-<h1>Deno Install <span id="passfail"></span></h1>
-<p>
-In this assignment, you will create a free 
-<a href="https://dash.deno.com/" target="_blank">Deno Deploy</a> account and
-install the server side of the <a href="https://www.pg4e.com/code/kvadmin.py" target="_blank">kvadmin.py</a>
-command line KV client in Python.
-Once you have your Deploy account, follow the instructions at:
-</p>
-<p>
-<a href="https://github.com/csev/deno-kv-admin/blob/main/README.md" target="_blank">
-https://github.com/csev/deno-kv-admin/blob/main/README.md</a>
-</p>
-<p>
-Make sure to set your <b>token</b> value to be <b><?php echo($code); ?></b> in both these locations:
-<ul>
-<li>On the Deno Playground server <b>checkToken()</b> function</li>
-<li>For the <b>kvadmin.py</b> client in the <b>denokv()</b> method in <b>hidden.py</b></li>
-</ul>
-</p>
-<p>
-Please enter the URL of your server with no trailing slash.
-You can test the autograder with the reference implementation by entering
-<a href="https://kv-admin-api.pg4e.com/" target="_blank">https://kv-admin-api.pg4e.com</a>
-<!-- https://kv-admin-api.pg4e.com/ -->
-<form id="checkForm" onsubmit="showSpinner()">
-<input type="text" style="width: 65%;" name="url" value="<?= htmlentities($url); ?>">
-<button type="submit" class="check-button" id="checkButton">
-    <span class="spinner-container">
-        <div class="spinner"></div>
-    </span>
-    <span class="button-text">Check</span>
-</button>
-</form>
-<hr/>
-<script>
-function showSpinner() {
-    const form = document.getElementById('checkForm');
-    const button = document.getElementById('checkButton');
-    
-    // Add loading class to form
-    form.classList.add('loading');
-    
-    // Disable the button
-    button.disabled = true;
-    
-    // The form will submit normally after this
-    const myDiv = document.getElementById('grader-output');
-    console.log(myDiv);
-    if ( myDiv != null ) myDiv.style.display = 'none';
-}
-</script>
-
-<?php 
-if ( strlen($url) < 1 ) return; 
-
-$testrun = false;
-if ( strpos($url,'.pg4e.com') ) {
-    $testrun = true;
-    $code = '42';
-}
-
-$dumpurl = $url . "/dump";
-$listgood = $url .= "/kv/list/trees?token=".$code;
-$listbad = $url .= "/kv/list/trees?token=badleroy";
-?>
-
-<div id="grader-output">
-<p>
-<b>(Step 1/3)</b> Checking server connectivity at:
-<pre>
-<?php
-$json = denoGetJSON($dumpurl);
-if ( ! is_object($json) ) {
-    echo("</div>\n");
-    return;
-}
-echo(json_encode($json, JSON_PRETTY_PRINT));
-?>
-</pre>
-<p>
-<b>(Step 2/3) </b>Running a KV list operation with the correct token (should return an empty JSON list)
-<p>
-<pre>
-<?php
-$json = denoGetJSON($listgood);
-if ( ! is_object($json) ) {
-    echo("<p>A request with a good token is supposed to return valid JSON</p>\n");
-    echo("<p style=\"color: red;\"><b>Assignment not passed</b></p>");
-    echo('<script>document.getElementById("passfail").textContent = "(not passed)";</script>'."\n");
-    echo("</div>\n");
-    return;
-}
-echo(json_encode($json, JSON_PRETTY_PRINT));
-?>
-</pre>
-<p>
-<b>(Step 3/3) </b>Running a KV list operation with incorrect token (should fail with Missing or invalid token)
-</p>
-<pre>
-<?php
-$json = denoGetJSON($listbad);
-if ( is_object($json) ) {
-    echo("<p>A request with bad token is *not* supposed to return valid JSON</p>\n");
-    echo("<p style=\"color: red;\"><b>Assignment not passed</b></p>");
-    echo("<pre>\n");echo(json_encode($json, JSON_PRETTY_PRINT));echo("\n</pre>\n");
-    echo('<script>document.getElementById("passfail").textContent = "(not passed)";</script>'."\n");
-    echo("</div>\n");
-    return;
-}
-?>
-</pre>
-<?php
-if ( $testrun ) {
-    echo("<p>Test run - not graded</p>\n");
-    echo('<script>document.getElementById("passfail").textContent = "(not passed - test run)";</script>'."\n");
-} else {
-?>
-<p><b style=\"color: green;\">Congratulations, you have passed this autograder!</b></p>
-<script>document.getElementById("passfail").textContent = '(passed)';</script>
-<?php
-    $gradetosend = 1.0;
-    $debug_log = array();
-    $retval = LTIX::gradeSend($gradetosend, false, $debug_log);
-    echo("<?--\n");
-    echo(htmlentities(Output::safe_var_dump($debug_log)));
-    echo("-->\n");
-}
-?>
+<h1>Deno Install</h1>
+<div class="chest-wrap">
+<div class="chest-card">
+<p class="chest-banner">COMMUNITY CHEST</p>
+<p class="chest-title">Bank error in your favor</p>
+<p class="chest-collect">Collect a perfect score.</p>
+<p class="chest-note"><a href="https://www.pg4e.com" target="_new">The National Bank of PG4E Scores</a></p>
 </div>
+</div>
+<p>
+As of December 2026, Deno Deploy is gone, so this install assignment can no longer be checked.
+<a href="https://www.pg4e.com" target="_new">The National Bank of PG4E Scores</a> made an error in your favor: you get a free perfect score, and you
+do not need to install anything or enter a URL.
+</p>
+<?php
+if ( $retval === true ) {
+    echo('<p class="score-line"><b style="color: green;">Your perfect score has been sent.</b></p>'."\n");
+} else if ( is_string($retval) ) {
+    echo('<p class="score-line" style="color: red;"><b>Grade not sent:</b> '.htmlentities($retval).'</p>'."\n");
+} else {
+    echo('<p class="score-line"><b style="color: green;">Your perfect score has been recorded.</b></p>'."\n");
+}
+echo("<!--\n");
+echo(htmlentities(Output::safe_var_dump($debug_log)));
+echo("\n-->\n");
